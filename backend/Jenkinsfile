@@ -68,10 +68,11 @@ pipeline {
                             mysql:8.0
 
                         echo "Waiting for MySQL..."
-                        for i in $(seq 1 40); do
-                            docker exec mysql mysqladmin ping -uroot -p"$MYSQL_PWD" --silent && break
+                        for i in $(seq 1 60); do
+                            docker exec mysql mysqladmin ping -h127.0.0.1 -uroot -p"$MYSQL_PWD" --silent && break
                             sleep 3
                         done
+                        sleep 5
                     '''
                 }
             }
@@ -93,6 +94,7 @@ pipeline {
                         docker logout ${REGISTRY}
 
                         docker run -d --name backend-app \
+                            --restart on-failure:5 \
                             --network ${NETWORK} \
                             -p ${HOST_PORT}:8080 \
                             -e SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/${DB_NAME} \
@@ -107,7 +109,7 @@ pipeline {
         stage('Vérification') {
             steps {
                 sh '''
-                    for i in $(seq 1 30); do
+                    for i in $(seq 1 40); do
                         docker logs backend-app 2>&1 | grep -q "Started" && break
                         sleep 3
                     done
@@ -115,6 +117,7 @@ pipeline {
                     docker ps
                     echo "=== docker logs backend-app ==="
                     docker logs backend-app
+                    docker logs backend-app 2>&1 | grep -q "Started"
                     test -n "$(docker ps -q -f name=backend-app -f status=running)"
                 '''
             }
