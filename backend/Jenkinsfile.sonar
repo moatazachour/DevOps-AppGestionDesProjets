@@ -1,0 +1,71 @@
+pipeline {
+    agent any
+
+    tools { maven 'Maven' }
+
+    environment {
+        APP_DIR = 'backend'
+        SONAR_PROJECT_KEY = 'gestion-projets-backend'
+    }
+
+    stages {
+        stage('GIT') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/moatazachour/DevOps-AppGestionDesProjets.git'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh 'mvn clean compile'
+                }
+            }
+        }
+
+        stage('Tests') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh 'mvn test'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'backend/target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('SonarQube') {
+            steps {
+                dir("${APP_DIR}") {
+                    withSonarQubeEnv('SonarQube') {
+                        sh '''
+                          mvn sonar:sonar \
+                            -Dsonar.projectKey=$SONAR_PROJECT_KEY \
+                            -Dsonar.host.url=$SONAR_HOST_URL \
+                            -Dsonar.token=$SONAR_AUTH_TOKEN
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('Package') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh 'mvn package -DskipTests'
+                }
+            }
+        }
+    }
+}
